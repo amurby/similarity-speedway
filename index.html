@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Similarity Speedway</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Racing+Sans+One&family=Barlow:wght@400;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a classroom arcade racer, bright and fast but the math stays calm and readable
+   IDEA a top-down race track with checkpoint gates; each gate is a pit-board question card
+   PICTURE the live track canvas: road, rival cars, traffic, gates, nitro flames, progress strip
+   COLOUR asphalt charcoal housing, racing yellow, curb red, grass green; question cards on warm paper
+   TYPE Racing Sans One display + Barlow text
+   LAYOUT laptop: header HUD over a centred track with a standings panel beside it; phone: header, then track full width */
+:root{color-scheme:dark;--bg:#101217;--panel:#1b1e26;--line:#2c313d;--ink:#f4f0e6;--muted:#aeb3bf;--yellow:#ffcf33;--red:#e5383b;--green:#2fbf71;--paper:#fffaf0;--pink:#1d2433}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;cursor:pointer}
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:10px max(5vw,16px,env(safe-area-inset-right,0px)) 12px max(5vw,16px,env(safe-area-inset-left,0px));padding-top:calc(10px + env(safe-area-inset-top,0px));position:relative;background:#16181f}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-conic-gradient(var(--ink) 0 25%,#16181f 0 50%) 0 0/12px 12px}
+h1{font:400 clamp(24px,3.4vw,36px)/1.05 "Racing Sans One",Impact,sans-serif;color:var(--yellow);margin:0;letter-spacing:.01em}
+.hud{display:flex;gap:8px 22px;flex-wrap:wrap}
+.stat{display:flex;flex-direction:column;line-height:1.1}
+.stat small{font-size:13px;color:var(--muted)}
+.stat b{font:700 22px "Barlow Semi Condensed",Barlow,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stage{display:flex;justify-content:center;gap:24px;padding:14px max(5vw,16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(5vw,16px,env(safe-area-inset-left,0px));min-height:0}
+.track{position:relative;flex:0 1 640px;border-radius:18px;overflow:hidden;border:3px solid var(--line);background:#3d9b4a;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.side{width:270px;flex:none;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.panel h2{font:400 22px/1.1 "Racing Sans One",sans-serif;margin:0 0 10px;color:var(--yellow)}
+#standings{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#standings li{display:grid;grid-template-columns:28px 14px 1fr auto;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#232733}
+#standings li.me{outline:2px solid var(--yellow)}
+#standings .p{font:700 18px "Barlow Semi Condensed",sans-serif}
+#standings .dot{width:14px;height:14px;border-radius:50%}
+#standings .gap{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.keys{margin:0;padding-left:18px;color:var(--muted)}
+.keys b{color:var(--ink)}
+kbd{font:600 13px Barlow,sans-serif;border:1px solid #4a5060;border-bottom-width:3px;border-radius:5px;padding:0 6px;color:var(--ink);background:#232733}
+@media(max-width:979px){.side{display:none}}
+@media(max-width:600px){.stage{padding-top:10px}.hud{gap:6px 16px}.stat b{font-size:19px}.track{border-radius:14px}}
+.pad{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.pad button{pointer-events:auto;width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(16,18,23,.55);color:#fff;font-size:26px;line-height:1;display:grid;place-items:center}
+.pad button:active,.pad button.on{background:rgba(255,207,51,.85);color:#111}
+.banner{position:absolute;left:0;right:0;top:28%;text-align:center;font:400 clamp(44px,10vw,84px)/1 "Racing Sans One",sans-serif;color:var(--yellow);-webkit-text-stroke:3px #111;paint-order:stroke fill;text-shadow:0 6px 0 rgba(0,0,0,.35);opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s;pointer-events:none}
+.banner.show{opacity:1;transform:scale(1)}
+.banner.good{color:#7cf2a8}
+.banner.bad{color:#ff8a8a}
+.overlay{position:absolute;inset:0;display:flex;overflow:auto;padding:16px;background:rgba(10,12,16,.5)}
+.card{margin:auto;width:min(100%,560px);background:var(--paper);color:var(--pink);border-radius:18px;padding:clamp(16px,3vw,24px);box-shadow:0 14px 0 rgba(0,0,0,.35);border:3px solid #111}
+.card h2{font:400 clamp(28px,5vw,40px)/1.05 "Racing Sans One",sans-serif;margin:0 0 8px;color:#111}
+.card p{margin:0 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{font:700 14px "Barlow Semi Condensed",sans-serif;padding:3px 10px;border-radius:999px;background:#111;color:var(--yellow)}
+.chip.t{background:#e9e2cf;color:#3b3322}
+.qtext{font-size:19px;font-weight:600;line-height:1.4;margin-bottom:10px}
+.fig{background:#fff;border:1px solid #e4dcc6;border-radius:12px;padding:6px;margin-bottom:12px}
+.fig svg{display:block;width:100%;height:auto;max-height:210px}
+.fig small{display:block;text-align:right;color:#6b6450;font-size:13px;padding:0 6px}
+.vl{font:700 15px Barlow,sans-serif;fill:#1d2433;text-anchor:middle}
+.sl{font:600 15px Barlow,sans-serif;fill:#1d2433;paint-order:stroke;stroke:#fff;stroke-width:4px}
+.sl.q{fill:#d62828;font-weight:700}
+.al{font:700 13px Barlow,sans-serif;fill:#b3261e;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:460px){.opts{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border:2px solid #1d2433;border-radius:12px;background:#fff;color:#1d2433;text-align:left;font-size:17px;font-weight:600}
+.opt b{flex:none;width:26px;height:26px;border-radius:7px;background:#1d2433;color:#fff;display:grid;place-items:center;font-size:14px}
+.opt:hover:not(:disabled){background:#fff3c4}
+.opt:focus-visible,.go:focus-visible,.btn:focus-visible{outline:3px solid #2f80ed;outline-offset:2px}
+.opt.right{background:#c9f2d8;border-color:#1f9d55}
+.opt.right b{background:#1f9d55}
+.opt.wrong{background:#ffd9d6;border-color:#d62828}
+.opt.wrong b{background:#d62828}
+.opt:disabled{cursor:default}
+.fb{margin-top:12px;padding:12px 14px;border-radius:12px;background:#f1ead6}
+.fb.ok{background:#dcf6e5}
+.fb.no{background:#ffe6e3}
+.fb p{margin:4px 0 0}
+.go,.btn{margin-top:14px;width:100%;min-height:52px;border:0;border-radius:12px;background:#111;color:var(--yellow);font:400 24px "Racing Sans One",sans-serif}
+.btn.alt{background:#e9e2cf;color:#111;font:700 17px Barlow,sans-serif}
+.go:hover,.btn:hover{filter:brightness(1.15)}
+.set{margin:14px 0 0}
+.set h3{font:700 15px Barlow,sans-serif;margin:0 0 6px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:6px 14px;border-radius:10px;border:2px solid #1d2433;background:#fff;color:#1d2433;font-weight:700}
+.seg button[aria-pressed=true]{background:#1d2433;color:var(--yellow)}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #1d2433}
+.sw[aria-pressed=true]{box-shadow:0 0 0 4px #1d2433}
+.tp button{font-size:15px;min-height:40px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.how div{background:#f1ead6;border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.35}
+.how b{display:block;font:400 18px "Racing Sans One",sans-serif}
+@media(max-width:460px){.how{grid-template-columns:minmax(0,1fr)}}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.res div{background:#f1ead6;border-radius:10px;padding:8px 10px}
+.res small{display:block;font-size:13px;color:#5f5745}
+.res b{font:700 24px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.fin{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:4px}
+.fin li{display:grid;grid-template-columns:34px 14px 1fr auto;gap:8px;align-items:center;padding:4px 8px;border-radius:8px}
+.fin li.me{background:#fff0b3;font-weight:700}
+.fin .dot{width:14px;height:14px;border-radius:50%}
+.review{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.review li{display:grid;grid-template-columns:26px 1fr;gap:8px;padding:8px 10px;border-radius:10px;background:#f3efe2;font-size:15px}
+.review li.no{background:#ffe6e3}
+.review .mk{font-weight:800;font-size:18px;color:#1f9d55}
+.review li.no .mk{color:#d62828}
+.review p{margin:0}
+.review .a{color:#5f5745}
+details summary{cursor:pointer;font-weight:700;margin:6px 0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header class="top">
+    <h1>Similarity Speedway</h1>
+    <div class="hud" aria-live="off">
+      <div class="stat"><small>Position</small><b id="hPos">2nd / 4</b></div>
+      <div class="stat"><small>Gates cleared</small><b id="hGate">0 / 8</b></div>
+      <div class="stat"><small>Correct</small><b id="hOk">0</b></div>
+      <div class="stat"><small>Speed</small><b id="hSpd">0 mph</b></div>
+    </div>
+  </header>
+  <main class="stage">
+    <aside class="side">
+      <div class="panel"><h2>Standings</h2><ol id="standings"></ol></div>
+      <div class="panel"><h2>Pit board</h2>
+        <p style="margin:0 0 6px">Streak <b id="sStreak">0</b> · top-speed bonus <b id="sBonus">+0%</b></p>
+        <p style="margin:0;color:var(--muted);font-size:15px">Each correct answer in a row adds 5% to your cruising speed, up to +25%.</p>
+      </div>
+      <div class="panel"><h2>Controls</h2>
+        <ul class="keys">
+          <li><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to steer</li>
+          <li>Drag on the track, or hold the round arrows</li>
+          <li><kbd>1</kbd>–<kbd>4</kbd> to answer, <kbd>Enter</kbd> to drive on</li>
+        </ul>
+      </div>
+    </aside>
+    <div class="track" id="track">
+      <canvas id="cv" aria-label="Race track"></canvas>
+      <div class="pad"><button id="lb" aria-label="Steer left">◀</button><button id="rb" aria-label="Steer right">▶</button></div>
+      <div class="banner" id="banner"></div>
+
+      <div class="overlay" id="startOv">
+        <div class="card">
+          <h2>Ready to race?</h2>
+          <p>Drive your car down the track and dodge the slow traffic. Every checkpoint gate stops the race for a triangle similarity question.</p>
+          <div class="how">
+            <div><b>Right answer</b>Nitro boost and a higher top speed</div>
+            <div><b>Wrong answer</b>Your engine stalls for a few seconds</div>
+            <div><b>Crash</b>You spin out and lose speed</div>
+          </div>
+          <div class="set"><h3>Race length</h3><div class="seg" id="len"></div></div>
+          <div class="set"><h3>Your car</h3><div class="seg" id="cols"></div></div>
+          <div class="set"><h3>Question topics</h3><div class="seg tp" id="topics"></div></div>
+          <button class="go" id="startBtn">Start engines</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="qOv" hidden>
+        <div class="card" role="dialog" aria-labelledby="qText">
+          <div class="chips"><span class="chip" id="qGate"></span><span class="chip t" id="qTag"></span></div>
+          <div class="qtext" id="qText"></div>
+          <div class="fig" id="qFig"></div>
+          <div class="opts" id="qOpts"></div>
+          <div class="fb" id="qFb" hidden></div>
+          <button class="go" id="qGo" hidden>Back to the race</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="endOv" hidden>
+        <div class="card">
+          <h2 id="eTitle"></h2>
+          <p id="eMsg"></p>
+          <div class="res" id="eRes"></div>
+          <ol class="fin" id="eFin"></ol>
+          <details open><summary>Question review</summary><ol class="review" id="eRev"></ol></details>
+          <div class="row2"><button class="btn alt" id="eSet">Change settings</button><button class="btn" id="eAgain">Race again</button></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const R=Math.random,ri=(a,b)=>a+Math.floor(R()*(b-a+1)),pick=a=>a[Math.floor(R()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const frac=(n,d)=>{const g=gcd(n,d);n/=g;d/=g;return d===1?String(n):n+'/'+d};
+const fmt=x=>Number.isInteger(x)?String(x):String(+x.toFixed(2));
+const ord=n=>n+(['th','st','nd','rd'][n]||'th');
+
+/* ---------- question helpers ---------- */
+function mc(ans,wr,u=''){
+  const f=v=>typeof v==='number'?fmt(v)+u:String(v),c=f(ans),out=[c];
+  for(const w of wr){if(typeof w==='number'&&(!(w>0)||!isFinite(w)))continue;const s=f(w);if(!out.includes(s)&&out.length<4)out.push(s)}
+  let n=1;while(out.length<4&&typeof ans==='number'&&n<40){const v=ans+(n%2?1:-1)*Math.ceil(n/2)*(ans>=12?2:1);const s=f(v);if(v>0&&!out.includes(s))out.push(s);n++}
+  return {options:shuffle(out),answer:c};
+}
+const SETS=[['A','B','C','D','E','F'],['P','Q','R','X','Y','Z'],['J','K','L','M','N','T'],['R','S','T','U','V','W']];
+const TRI=[[4,6,5],[5,8,6],[6,9,7],[3,5,4],[4,7,6],[5,7,6]];
+const nm=(L,o,i)=>L[o+i]+L[o+(i+1)%3];
+const T1=L=>'△'+L[0]+L[1]+L[2],T2=L=>'△'+L[3]+L[4]+L[5],sim=L=>`${T1(L)} ~ ${T2(L)}`;
+const blank=()=>['','',''];
+const NOTE='<small>Not drawn to scale</small>';
+
+function tri(P,L,S,A,fill){
+  const c=[(P[0][0]+P[1][0]+P[2][0])/3,(P[0][1]+P[1][1]+P[2][1])/3];
+  const n=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1;return [dx/d,dy/d]};
+  let g=`<polygon points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="${fill}" stroke="#1d2433" stroke-width="2.5" stroke-linejoin="round"/>`;
+  for(let i=0;i<3;i++){
+    const p=P[i],q=P[(i+1)%3],r=P[(i+2)%3],o=n(c,p);
+    if(A&&A[i]!==''){const u=n(p,q),v=n(p,r),rad=15,cr=u[0]*v[1]-u[1]*v[0];
+      g+=`<path d="M${p[0]+u[0]*rad} ${p[1]+u[1]*rad} A${rad} ${rad} 0 0 ${cr>0?1:0} ${p[0]+v[0]*rad} ${p[1]+v[1]*rad}" fill="none" stroke="#b3261e" stroke-width="2"/>`;
+      const bx=u[0]+v[0],by=u[1]+v[1],bd=Math.hypot(bx,by);g+=`<text class="al" x="${p[0]+bx/bd*33}" y="${p[1]+by/bd*33+4}">${A[i]}${typeof A[i]==='number'?'°':''}</text>`}
+    if(S&&S[i]!==''){const m=[(p[0]+q[0])/2,(p[1]+q[1])/2],o2=n(c,m),an=o2[0]<-.3?'end':o2[0]>.3?'start':'middle';
+      g+=`<text class="sl${S[i]==='?'?' q':''}" text-anchor="${an}" x="${m[0]+o2[0]*9}" y="${m[1]+o2[1]*13+5}">${S[i]}</text>`}
+    g+=`<text class="vl" x="${p[0]+o[0]*15}" y="${p[1]+o[1]*15+5}">${L[i]}</text>`;
+  }
+  return g;
+}
+function pair(o){
+  const B=[[.32,0],[0,1],[1.3,1]],vk=Math.max(.62,Math.min(1.6,o.k||1.5)),gap=60;
+  let h1=110,h2=110*vk;const s=Math.min(1,(330-gap)/(1.3*(h1+h2)),140/Math.max(h1,h2));h1*=s;h2*=s;
+  const bot=26+Math.max(h1,h2),w=1.3*(h1+h2)+gap,x1=(380-w)/2,x2=x1+1.3*h1+gap;
+  const P=(x,h)=>B.map(p=>[x+p[0]*h,bot-(1-p[1])*h]);
+  return `<svg viewBox="0 0 380 ${bot+30}" role="img">${tri(P(x1,h1),o.L.slice(0,3),o.s1,o.a1,'#dceaff')}${tri(P(x2,h2),o.L.slice(3),o.s2,o.a2,'#ffe2cf')}</svg>${NOTE}`;
+}
+function splitSVG(l){
+  const A=[190,18],B=[40,178],C=[340,178],t=.42,lp=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];
+  const D=lp(A,B,t),E=lp(A,C,t),chev=m=>`<path d="M${m[0]-5} ${m[1]-6}L${m[0]+3} ${m[1]}L${m[0]-5} ${m[1]+6}" fill="none" stroke="#1d2433" stroke-width="2.2"/>`;
+  const lab=(txt,p,an,dx,dy)=>txt===''||txt==null?'':`<text class="sl${txt==='?'?' q':''}" text-anchor="${an}" x="${p[0]+dx}" y="${p[1]+dy}">${txt}</text>`;
+  const mid=(a,b)=>lp(a,b,.5);
+  return `<svg viewBox="0 0 380 205" role="img"><polygon points="${A} ${B} ${C}" fill="#dceaff" stroke="#1d2433" stroke-width="2.5" stroke-linejoin="round"/>
+  <polygon points="${A} ${D} ${E}" fill="#ffe2cf" stroke="#1d2433" stroke-width="2.5" stroke-linejoin="round"/>${chev(mid(D,E))}${chev(mid(B,C))}
+  <text class="vl" x="${A[0]}" y="${A[1]-4}">A</text><text class="vl" x="${B[0]-12}" y="${B[1]+6}">B</text><text class="vl" x="${C[0]+12}" y="${C[1]+6}">C</text>
+  <text class="vl" x="${D[0]-14}" y="${D[1]+4}">D</text><text class="vl" x="${E[0]+14}" y="${E[1]+4}">E</text>
+  ${lab(l.AD,mid(A,D),'end',-10,4)}${lab(l.DB,mid(D,B),'end',-10,4)}${lab(l.AE,mid(A,E),'start',10,4)}${lab(l.EC,mid(E,C),'start',10,4)}
+  ${lab(l.DE,mid(D,E),'middle',0,-8)}${lab(l.BC,mid(B,C),'middle',0,22)}</svg>${NOTE}`;
+}
+function shadowSVG(h,s,S,obj){
+  const g=172,px=58,ph=56,psx=px+42,ox=200,oh=136,osx=ox+102;
+  let o='';
+  if(obj==='tree')o=`<rect x="${ox-5}" y="${g-60}" width="10" height="60" fill="#7a5230"/><circle cx="${ox}" cy="${g-oh+38}" r="38" fill="#3f9a4b"/><circle cx="${ox-12}" cy="${g-oh+28}" r="16" fill="#5cb868"/>`;
+  else if(obj==='flagpole')o=`<rect x="${ox-3}" y="${g-oh}" width="6" height="${oh}" fill="#6b7280"/><path d="M${ox+3} ${g-oh+4}h40l-8 12 8 12h-40z" fill="#e5383b"/>`;
+  else o=`<rect x="${ox-30}" y="${g-oh}" width="60" height="${oh}" fill="#8aa1c1" stroke="#1d2433" stroke-width="2"/>${[0,1,2,3,4].map(r=>`<rect x="${ox-20}" y="${g-oh+12+r*24}" width="12" height="12" fill="#fff6c2"/><rect x="${ox+8}" y="${g-oh+12+r*24}" width="12" height="12" fill="#fff6c2"/>`).join('')}`;
+  const top=obj==='building'?ox+30:ox;
+  return `<svg viewBox="0 0 380 200" role="img"><circle cx="350" cy="26" r="16" fill="#ffcf33"/>
+  <line x1="20" y1="${g}" x2="370" y2="${g}" stroke="#1d2433" stroke-width="2"/>
+  <line x1="${px}" y1="${g}" x2="${psx}" y2="${g}" stroke="#555" stroke-width="7"/><line x1="${top}" y1="${g}" x2="${osx}" y2="${g}" stroke="#555" stroke-width="7"/>
+  <line x1="${px}" y1="${g-ph}" x2="${psx}" y2="${g}" stroke="#d99a00" stroke-width="2" stroke-dasharray="5 4"/><line x1="${top}" y1="${g-oh}" x2="${osx}" y2="${g}" stroke="#d99a00" stroke-width="2" stroke-dasharray="5 4"/>
+  ${o}<circle cx="${px}" cy="${g-ph+8}" r="8" fill="#1d2433"/><path d="M${px} ${g-ph+16}v22M${px} ${g-ph+38}l-7 18M${px} ${g-ph+38}l7 18M${px-10} ${g-ph+24}h20" stroke="#1d2433" stroke-width="4" stroke-linecap="round"/>
+  <text class="sl" text-anchor="end" x="${px-14}" y="${g-ph/2+5}">${h} ft</text><text class="sl" text-anchor="middle" x="${(px+psx)/2}" y="${g+20}">${s} ft</text>
+  <text class="sl" text-anchor="middle" x="${(top+osx)/2+8}" y="${g+20}">${S} ft</text><text class="sl q" text-anchor="end" x="${ox-(obj==='building'?36:44)}" y="${g-oh/2+5}">?</text></svg>${NOTE}`;
+}
+
+/* ---------- question generators ---------- */
+const GROUPS=[['crit','AA, SSS & SAS'],['side','Sides & scale factor'],['split','Side splitter & shadows'],['ang','Angles & matching parts'],['ratio','Perimeter & area'],['alg','Proportions with x']];
+const CRIT=['AA Similarity','SSS Similarity','SAS Similarity','Not similar'];
+const GENS=[
+{g:'side',f(){const L=pick(SETS),b=pick(TRI),k=pick([2,3,1.5,2.5,.5]),m=(k%1||k<1)?2:1,s1=b.map(x=>x*m),s2=s1.map(x=>x*k),i=ri(0,2),j=(i+ri(1,2))%3,first=R()<.35;
+  const a1=blank(),a2=blank();a1[i]=s1[i];a2[i]=s2[i];let ans,wr,ex=`Corresponding sides ${nm(L,3,i)} and ${nm(L,0,i)} give the scale factor ${s2[i]} ÷ ${s1[i]} = ${fmt(k)}. `;
+  if(first){a2[j]=s2[j];a1[j]='?';ans=s1[j];wr=[s2[j]*k,s2[j]-(s2[i]-s1[i]),s2[j]-s1[i]];ex+=`Going back to the first triangle, divide: ${nm(L,0,j)} = ${s2[j]} ÷ ${fmt(k)} = ${fmt(ans)}.`}
+  else{a1[j]=s1[j];a2[j]='?';ans=s2[j];wr=[s1[j]+(s2[i]-s1[i]),s1[j]/k,s2[i]+s1[j]];ex+=`Multiply: ${nm(L,3,j)} = ${s1[j]} × ${fmt(k)} = ${fmt(ans)}.`}
+  return {tag:'Missing side',q:`${sim(L)}. Find ${first?nm(L,0,j):nm(L,3,j)}.`,svg:pair({L,s1:a1,s2:a2,k}),ex,...mc(ans,wr)}}},
+{g:'side',f(){const L=pick(SETS),[p,q]=pick([[3,2],[5,2],[2,1],[3,1],[1,2],[2,3],[4,3],[5,3]]),m=ri(2,4),i=ri(0,2),a=q*m,b=p*m,a1=blank(),a2=blank();a1[i]=a;a2[i]=b;
+  const o=mc(frac(p,q),[frac(q,p),String(Math.abs(b-a)),frac(p+1,q),frac(p,q+1),String(p*q)]);
+  return {tag:'Scale factor',q:`${sim(L)}. What is the scale factor from ${T1(L)} to ${T2(L)}?`,svg:pair({L,s1:a1,s2:a2,k:p/q}),ex:`Scale factor = image length ÷ original length = ${nm(L,3,i)} ÷ ${nm(L,0,i)} = ${b} ÷ ${a} = ${frac(p,q)}. ${p>q?'It is greater than 1, so the triangle gets bigger.':'It is less than 1, so the triangle shrinks.'}`,...o}}},
+{g:'crit',f(){const L=pick(SETS),c=pick(['AA','SSS','SAS','none','none2']),k=pick([2,1.5,3,.5]),m=(k%1||k<1)?2:1,b=pick(TRI);let s1=blank(),s2=blank(),a1=blank(),a2=blank(),ans,ex,vk=k;
+  const x=ri(35,70),y=ri(40,75),z=180-x-y;
+  if(c==='AA'){a1=[x,y,''];vk=1.45;ans=CRIT[0];if(R()<.5){a2=[x,y,''];ex=`Two pairs of angles match: ∠${L[0]} = ∠${L[3]} = ${x}° and ∠${L[1]} = ∠${L[4]} = ${y}°. That is AA Similarity.`}else{a2=[x,'',z];ex=`The third angle of ${T1(L)} is 180 − ${x} − ${y} = ${z}°, which matches ∠${L[5]}. With ∠${L[0]} = ∠${L[3]} as well, that is AA Similarity.`}}
+  else if(c==='SSS'||c==='none'){s1=b.map(v=>v*m);s2=s1.map(v=>v*k);if(c==='none'){s2[ri(0,2)]+=pick([1,2])}const rs=s2.map((v,i)=>fmt(v/s1[i]));
+    ans=c==='SSS'?CRIT[1]:CRIT[3];ex=c==='SSS'?`All three side ratios are equal: ${s2.map((v,i)=>v+'/'+s1[i]).join(', ')} each equal ${fmt(k)}. That is SSS Similarity.`:`The side ratios are ${s2.map((v,i)=>v+'/'+s1[i]).join(', ')}, which come to ${rs.join(', ')}. They are not all equal, so the triangles are not similar.`}
+  else if(c==='SAS'){s1=[b[0]*m,b[1]*m,''];s2=[b[0]*m*k,b[1]*m*k,''];a1=['',y,''];a2=['',y,''];ans=CRIT[2];ex=`${nm(L,3,0)}/${nm(L,0,0)} = ${s2[0]}/${s1[0]} and ${nm(L,3,1)}/${nm(L,0,1)} = ${s2[1]}/${s1[1]} both equal ${fmt(k)}, and the angle between those sides matches (∠${L[1]} = ∠${L[4]} = ${y}°). That is SAS Similarity.`}
+  else{const d=ri(6,12);a1=[x,y,''];a2=[x,y+d,''];vk=1.45;ans=CRIT[3];ex=`Only one pair of angles matches (∠${L[0]} = ∠${L[3]}). ∠${L[1]} is ${y}° but ∠${L[4]} is ${y+d}°, so the third angles differ too. Not similar.`}
+  return {tag:'Similarity shortcut',q:'Are these triangles similar? If so, which shortcut proves it?',svg:pair({L,s1,s2,a1,a2,k:vk}),options:CRIT,answer:ans,ex}}},
+{g:'crit',f(){const b=pick(TRI).slice().sort((u,v)=>u-v),[p,q]=pick([[3,2],[2,1],[5,2],[3,1],[4,3]]),s1=b.map(v=>v*q),s2=b.map(v=>v*p),similar=R()<.5;
+  if(!similar)s2[ri(0,2)]+=1;const disp=shuffle(s2);
+  const o=[`Yes, scale factor ${frac(p,q)}`,`Yes, scale factor ${frac(q,p)}`,'No, the side ratios are not all equal','Yes, every side grows by the same amount'];
+  return {tag:'SSS check',q:`One triangle has sides ${s1.join(', ')}. Another has sides ${disp.join(', ')}. Are the triangles similar?`,svg:'',options:shuffle(o),answer:similar?o[0]:o[2],
+  ex:`Match shortest with shortest, middle with middle, longest with longest: ${s2.map((v,i)=>v+'/'+s1[i]).join(', ')}. ${similar?`Every ratio equals ${frac(p,q)}, so they are similar by SSS.`:`These are ${s2.map((v,i)=>fmt(v/s1[i])).join(', ')}, not all equal, so they are not similar.`}`}}},
+{g:'split',f(){if(R()<.5){const a=pick([2,4,6]),b=pick([3,5,7,9]),r=pick([1.5,2,2.5,3]),c=a*r,ans=b*r;
+  return {tag:'Side Splitter',q:'In △ABC, DE ∥ BC. Find EC.',svg:splitSVG({AD:a,DB:b,AE:fmt(c),EC:'?'}),ex:`A segment parallel to one side splits the other two sides proportionally: AD/DB = AE/EC, so ${a}/${b} = ${fmt(c)}/x and x = ${b} × ${fmt(c)} ÷ ${a} = ${fmt(ans)}.`,...mc(ans,[c*a/b,c+b-a,c*b])}}
+  const a=pick([2,3,4,5,6]),b=ri(2,8),r=pick([1,2,3,1.5]),d=a*r,ans=(a+b)*r;
+  return {tag:'Parallel segment',q:'In △ABC, DE ∥ BC. Find BC.',svg:splitSVG({AD:a,DB:b,DE:fmt(d),BC:'?'}),ex:`DE ∥ BC makes △ADE ~ △ABC (AA, corresponding angles). Use the whole side: AB = ${a} + ${b} = ${a+b}. AD/AB = DE/BC gives ${a}/${a+b} = ${fmt(d)}/x, so x = ${fmt(ans)}.`,...mc(ans,[b*r,d+b,d*(a+b)/b])}}},
+{g:'split',f(){const h=pick([5,6]),s=pick([2,3,4]),m=ri(4,9),S=s*m,H=h*m,obj=pick(['tree','flagpole','building']);
+  return {tag:'Shadow problem',q:`A ${h} ft student casts a ${s} ft shadow. At the same moment, a ${obj} casts a ${S} ft shadow. How tall is the ${obj}?`,svg:shadowSVG(h,s,S,obj),
+  ex:`The sun's rays hit both at the same angle and both stand straight up, so the triangles are similar (AA). height/shadow: ${h}/${s} = x/${S}, so x = ${h} × ${S} ÷ ${s} = ${H} ft.`,...mc(H,[h+S-s,S*s/h,H+h],' ft')}}},
+{g:'ang',f(){const L=pick(SETS),x=ri(35,70),y=ri(40,75),z=180-x-y,k=pick([2,3]);
+  if(R()<.5)return {tag:'Angles',q:`${sim(L)}. Find m∠${L[5]}.`,svg:pair({L,s1:blank(),s2:blank(),a1:[x,y,''],a2:['','','?'],k:1.4}),ex:`∠${L[5]} corresponds to ∠${L[2]}. Angles in a triangle add to 180°, so ∠${L[2]} = 180 − ${x} − ${y} = ${z}°. Similar triangles have equal corresponding angles, so m∠${L[5]} = ${z}°.`,...mc(z,[x,y,180-x],'°')};
+  return {tag:'Angles',q:`${sim(L)} with a scale factor of ${k}. Find m∠${L[4]}.`,svg:pair({L,s1:[4,'',''],s2:[4*k,'',''],a1:['',y,''],a2:['','?',''],k}),ex:`A scale factor stretches side lengths, never angles. ∠${L[4]} corresponds to ∠${L[1]}, so m∠${L[4]} = ${y}°.`,...mc(y,[y*k,180-y,Math.round(y/k)],'°')}}},
+{g:'ang',f(){const L=pick(SETS),t=ri(0,2),j=ri(0,2);
+  if(t===0){const ans=nm(L,3,j),wr=[0,1,2].filter(i=>i!==j).map(i=>nm(L,3,i)).concat(nm(L,0,(j+1)%3));
+    return {tag:'Matching parts',q:`${sim(L)}. Which side corresponds to ${nm(L,0,j)}?`,svg:'',ex:`Match letters by their position in the statement: ${L[j]} ↔ ${L[3+j]} and ${L[(j+1)%3]} ↔ ${L[3+(j+1)%3]}, so ${nm(L,0,j)} ↔ ${ans}.`,...mc(ans,wr)}}
+  if(t===1){const ans='∠'+L[3+j],wr=[0,1,2].filter(i=>i!==j).map(i=>'∠'+L[3+i]).concat('∠'+L[(j+1)%3]);
+    return {tag:'Matching parts',q:`${sim(L)}. Which angle is congruent to ∠${L[j]}?`,svg:'',ex:`${L[j]} is letter ${j+1} of ${T1(L)}, and letter ${j+1} of ${T2(L)} is ${L[3+j]}. So ∠${L[j]} ≅ ∠${L[3+j]}.`,...mc(ans,wr)}}
+  const a=nm(L,0,0),d=nm(L,3,0),b=nm(L,0,1),e=nm(L,3,1),c=nm(L,0,2);
+  return {tag:'Matching parts',q:`${sim(L)}. Which proportion must be true?`,svg:'',ex:`Each ratio must compare corresponding sides in the same order: ${a} ↔ ${d} and ${b} ↔ ${e}, so ${a}/${d} = ${b}/${e}.`,...mc(`${a}/${d} = ${b}/${e}`,[`${a}/${d} = ${e}/${b}`,`${a}/${e} = ${b}/${d}`,`${a}/${d} = ${c}/${e}`])}}},
+{g:'ratio',f(){const [p,q]=pick([[2,3],[3,4],[3,5],[1,2],[2,5],[4,5],[1,3]]),m=ri(2,6),t=ri(0,2);
+  if(t===0){const P=p*m*2,ans=q*m*2;return {tag:'Perimeter',q:`Two similar triangles have corresponding sides in the ratio ${p}:${q}. The smaller triangle's perimeter is ${P} cm. What is the larger triangle's perimeter?`,svg:'',ex:`Perimeters grow by the same ratio as the sides: ${P} × ${q}/${p} = ${ans} cm.`,...mc(ans,[P*q*q/(p*p),P+(q-p),P*p/q],' cm')}}
+  if(t===1){const A=p*p*m,ans=q*q*m;return {tag:'Area',q:`Two similar triangles have corresponding sides in the ratio ${p}:${q}. The smaller triangle's area is ${A} cm². What is the larger triangle's area?`,svg:'',ex:`Areas grow by the square of the side ratio: (${q}/${p})² = ${q*q}/${p*p}. So ${A} × ${q*q}/${p*p} = ${ans} cm². Using ${q}/${p} alone is the most common mistake.`,...mc(ans,[A*q/p,A+(q-p),A*q*q*q/(p*p*p)],' cm²')}}
+  const s=pick([1,2,3]);return {tag:'Area',q:`The areas of two similar triangles are ${p*p*s} cm² and ${q*q*s} cm². What is the ratio of their corresponding sides?`,svg:'',ex:`Area ratio = (side ratio)². ${p*p*s}:${q*q*s} simplifies to ${p*p}:${q*q}; take square roots to get ${p}:${q}.`,...mc(`${p}:${q}`,[`${p*p}:${q*q}`,`${q}:${p}`,`${p*p*p}:${q*q*q}`,`${p+1}:${q+1}`])}}},
+{g:'alg',f(){const L=pick(SETS),k=pick([2,3,1.5]),m=k%1?2:1,i=ri(0,2),j=(i+ri(1,2))%3,g1=ri(3,7)*m,v1=ri(4,10)*m,v2=v1*k,c=ri(1,3),inFirst=R()<.5,s1=blank(),s2=blank();
+  s1[i]=g1;s2[i]=g1*k;const tgt=inFirst?v1:v2,inv=inFirst?v2*k:v1/k;let expr,ans,wr;
+  if(tgt%2===0&&R()<.4){expr='2x';ans=tgt/2;wr=[tgt,tgt*2,inv/2]}else{expr=`x + ${c}`;ans=tgt-c;wr=[tgt,tgt+c,inv-c]}
+  if(inFirst){s1[j]=expr;s2[j]=fmt(v2)}else{s1[j]=v1;s2[j]=expr}
+  return {tag:'Solve for x',q:`${sim(L)}. Solve for x.`,svg:pair({L,s1,s2,k}),ex:`Set up matching ratios: ${nm(L,3,j)}/${nm(L,0,j)} = ${nm(L,3,i)}/${nm(L,0,i)} = ${fmt(k)}. That makes ${inFirst?nm(L,0,j):nm(L,3,j)} = ${fmt(tgt)}, so ${expr} = ${fmt(tgt)} and x = ${fmt(ans)}.`,...mc(ans,wr)}}}
+];
+function makeDeck(n,groups){const pool=GENS.filter(g=>groups.includes(g.g));const out=[];let bag=[],last=null;
+  while(out.length<n){if(!bag.length)bag=shuffle(pool);let g=bag.pop();if(g===last&&bag.length){bag.unshift(g);g=bag.pop()}out.push(g.f());last=g}return out}
+
+/* ---------- settings ---------- */
+const COLS=['#e5383b','#ffcf33','#2fbf71','#ff6bb5'];
+const S={mode:'start',N:8,color:COLS[0],groups:GROUPS.map(g=>g[0])};
+function boot(d){
+  try{const s=JSON.parse(localStorage.getItem('speedway')||'{}');Object.assign(S,s)}catch(e){}
+  if(d&&d.N)Object.assign(S,{N:d.N,color:d.color,groups:d.groups});
+  if(!S.groups||!S.groups.length)S.groups=GROUPS.map(g=>g[0]);
+  renderSettings();race=posed();resize();requestAnimationFrame(loop);
+}
+function save(){try{localStorage.setItem('speedway',JSON.stringify({N:S.N,color:S.color,groups:S.groups}))}catch(e){}}
+window.claude?.hot?.snapshot?.(()=>({N:S.N,color:S.color,groups:S.groups}));
+function renderSettings(){
+  $('#len').innerHTML=[5,8,12].map(n=>`<button aria-pressed="${S.N===n}" data-n="${n}">${n} gates</button>`).join('');
+  $('#cols').innerHTML=COLS.map(c=>`<button class="sw" aria-label="Car colour" aria-pressed="${S.color===c}" data-c="${c}" style="background:${c}"></button>`).join('');
+  $('#topics').innerHTML=GROUPS.map(([k,n])=>`<button aria-pressed="${S.groups.includes(k)}" data-g="${k}">${n}</button>`).join('');
+}
+$('#len').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.N=+b.dataset.n;renderSettings();race=posed()};
+$('#cols').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.color=b.dataset.c;renderSettings()};
+$('#topics').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.g;
+  if(S.groups.includes(k)){if(S.groups.length>1)S.groups=S.groups.filter(x=>x!==k)}else S.groups.push(k);renderSettings()};
+
+/* ---------- race ---------- */
+const CRUISE=300,SEG=3000,TCOL=['#e9e6dc','#8d99ae','#06a77d','#5c677d','#b5c99a'];
+let race=null,W=0,H=0;
+const cv=$('#cv'),ctx=cv.getContext('2d'),track=$('#track');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function newRace(){return {t:0,d:0,v:0,x:0,traffic:[],spawn:1.2,gate:0,boost:0,slow:0,crash:0,streak:0,best:0,correct:0,log:[],shake:0,fx:[],
+  deck:makeDeck(S.N,S.groups),finish:(S.N+1)*SEG,cd:4,
+  rivals:[{n:'AA Andi',c:'#2f80ed',v:318,lane:-1,d:30,s:0,ph:R()*6},{n:'SSS Sami',c:'#a259ff',v:337,lane:1,d:30,s:0,ph:R()*6},{n:'SAS Sol',c:'#ff9f1c',v:354,lane:0,d:120,s:0,ph:R()*6}]}}
+function posed(){const r=newRace();r.d=SEG-380;r.v=CRUISE;r.x=-.1;r.rivals[0].d=r.d+150;r.rivals[1].d=r.d-40;r.rivals[2].d=r.d+260;
+  r.traffic=[{lane:1,d:r.d+190,v:160,c:TCOL[0]},{lane:-1,d:r.d+420,v:160,c:TCOL[3],truck:1}];r.boost=1;return r}
+function resize(){const b=track.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+const ro=new ResizeObserver(resize);ro.observe(track);
+
+const keys={L:false,R:false};let ptr=null;
+function geo(){const rh=Math.min(W*.36,170);return {cx:W/2-(W<420?6:0),rh,py:H-120}}
+addEventListener('keydown',e=>{
+  if(S.mode==='q'){if(/^[1-4]$/.test(e.key)&&!race.answered){answer(+e.key-1);e.preventDefault()}else if(e.key==='Enter'&&race.answered){resume();e.preventDefault()}return}
+  if(S.mode==='start'&&e.key==='Enter'&&document.activeElement===document.body){start();return}
+  if(['ArrowLeft','a','A'].includes(e.key)){keys.L=true;e.preventDefault()}
+  if(['ArrowRight','d','D'].includes(e.key)){keys.R=true;e.preventDefault()}
+});
+addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.L=false;if(['ArrowRight','d','D'].includes(e.key))keys.R=false});
+addEventListener('blur',()=>{keys.L=keys.R=false;ptr=null});
+const hold=(el,k)=>{el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;el.classList.add('on')});['pointerup','pointerleave','pointercancel'].forEach(t=>el.addEventListener(t,()=>{keys[k]=false;el.classList.remove('on')}))};
+hold($('#lb'),'L');hold($('#rb'),'R');
+const setPtr=e=>{const {cx,rh}=geo(),b=cv.getBoundingClientRect();ptr=Math.max(-.82,Math.min(.82,(e.clientX-b.left-cx)/rh))};
+cv.addEventListener('pointerdown',e=>{setPtr(e);cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(ptr!==null)setPtr(e)});
+['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>ptr=null));
+
+let bt;function banner(t,cls){const b=$('#banner');b.textContent=t;b.className='banner show '+(cls||'');clearTimeout(bt);bt=setTimeout(()=>b.className='banner',850)}
+function start(){save();race=newRace();S.mode='count';$('#startOv').hidden=true;$('#endOv').hidden=true;banner('3');hud()}
+$('#startBtn').onclick=start;
+$('#eAgain').onclick=start;
+$('#eSet').onclick=()=>{$('#endOv').hidden=true;$('#startOv').hidden=false;S.mode='start';race=posed()};
+
+function update(dt){
+  const r=race;
+  if(S.mode==='count'){const before=Math.ceil(r.cd-1);r.cd-=dt;const now=Math.ceil(r.cd-1);if(now!==before&&now>0)banner(String(now));if(r.cd<=1){S.mode='race';banner('GO!','good')}return}
+  r.t+=dt;r.boost=Math.max(0,r.boost-dt);r.slow=Math.max(0,r.slow-dt);r.crash=Math.max(0,r.crash-dt);r.shake=Math.max(0,r.shake-dt);
+  let tgt=CRUISE*(1+.05*Math.min(r.streak,5));if(r.boost)tgt*=1.9;if(r.slow)tgt*=.45;if(r.crash)tgt=70;
+  r.v+=(tgt-r.v)*Math.min(1,dt*(r.crash?6:2.2));r.d+=r.v*dt;
+  const dir=(keys.R?1:0)-(keys.L?1:0);
+  if(dir)r.x+=dir*dt*2.4;else if(ptr!==null){const g=ptr-r.x;r.x+=Math.sign(g)*Math.min(Math.abs(g),dt*2.8)}
+  r.x=Math.max(-.82,Math.min(.82,r.x));
+  for(const v of r.rivals){if(v.ft)continue;const t=v.v*(1+.05*Math.sin(r.t*.4+v.ph));v.s+=(t-v.s)*Math.min(1,dt*2.2);v.d+=v.s*dt;if(v.d>=r.finish)v.ft=r.t-(v.d-r.finish)/v.s}
+  r.spawn-=dt;
+  if(r.spawn<=0){r.spawn=.8+R()*.9;const lane=pick([-1,0,1]),d=r.d+H+100,gd=(r.gate+1)*SEG,band=r.traffic.filter(c=>Math.abs(c.d-d)<170);
+    if(band.length<2&&!band.some(c=>c.lane===lane)&&Math.abs(d-gd)>220&&d<r.finish-200)r.traffic.push({lane,d,v:130+R()*70,c:pick(TCOL),truck:R()<.18})}
+  const {rh}=geo();
+  for(const c of r.traffic){c.d+=c.v*dt;
+    if(!r.crash&&!c.hit&&Math.abs(c.d-r.d)<(c.truck?64:52)&&Math.abs((c.lane*2/3-r.x)*rh)<29){c.hit=1;r.crash=1.1;r.boost=0;r.shake=reduce?0:.35;r.fx.push({x:r.x,d:r.d+20,t:0})}}
+  r.traffic=r.traffic.filter(c=>c.d>r.d-260&&!c.hit);
+  r.fx.forEach(f=>f.t+=dt);r.fx=r.fx.filter(f=>f.t<1.2);
+  if(r.gate<S.N&&r.d>=(r.gate+1)*SEG)openQ();
+  else if(r.d>=r.finish)endRace();
+}
+
+/* ---------- questions in the race ---------- */
+function openQ(){const r=race,q=r.deck[r.gate];S.mode='q';r.cur=q;r.answered=false;keys.L=keys.R=false;ptr=null;
+  $('#qGate').textContent=`Gate ${r.gate+1} of ${S.N}`;$('#qTag').textContent=q.tag;$('#qText').innerHTML=q.q;
+  $('#qFig').innerHTML=q.svg||'';$('#qFig').hidden=!q.svg;
+  $('#qOpts').innerHTML=q.options.map((o,i)=>`<button class="opt" data-i="${i}"><b>${i+1}</b><span>${o}</span></button>`).join('');
+  $('#qFb').hidden=true;$('#qGo').hidden=true;$('#qOv').hidden=false;$('#qOv').scrollTop=0;
+  const f=$('#qOpts .opt');f&&f.focus({preventScroll:true});hud()}
+$('#qOpts').onclick=e=>{const b=e.target.closest('.opt');if(b&&!race.answered)answer(+b.dataset.i)};
+function answer(i){const r=race,q=r.cur,choice=q.options[i],ok=choice===q.answer;r.answered=true;r.lastOk=ok;
+  document.querySelectorAll('#qOpts .opt').forEach((b,k)=>{b.disabled=true;if(q.options[k]===q.answer)b.classList.add('right');else if(k===i)b.classList.add('wrong')});
+  const fb=$('#qFb');fb.className='fb '+(ok?'ok':'no');fb.innerHTML=`<strong>${ok?'Correct! Nitro is charged.':'Not quite. The answer is '+q.answer+'.'}</strong><p>${q.ex}</p>`;fb.hidden=false;
+  r.log.push({q:q.q,your:choice,ans:q.answer,ok});
+  if(ok){r.correct++;r.streak++;r.best=Math.max(r.best,r.streak)}else r.streak=0;
+  const g=$('#qGo');g.textContent=ok?'Hit the nitro':'Back to the race';g.hidden=false;g.focus({preventScroll:false});hud()}
+function resume(){const r=race;if(!r.answered)return;$('#qOv').hidden=true;r.gate++;r.answered=false;
+  r.traffic=r.traffic.filter(c=>c.d<r.d-60||c.d>r.d+320);
+  if(r.lastOk){r.boost=3;banner('NITRO!','good')}else{r.slow=2.5;banner('Stalled','bad')}
+  S.mode='race';last=0;cv.focus?.();hud()}
+$('#qGo').onclick=resume;
+
+function endRace(){const r=race;S.mode='end';
+  const rows=r.rivals.map(v=>({n:v.n,c:v.c,t:v.ft??(r.t+(r.finish-v.d)/v.v)}));rows.push({n:'You',c:S.color,t:r.t,me:1});rows.sort((a,b)=>a.t-b.t);
+  const place=rows.findIndex(x=>x.me)+1,tm=t=>`${Math.floor(t/60)}:${(t%60).toFixed(1).padStart(4,'0')}`;
+  $('#eTitle').textContent=place===1?'Checkered flag! 1st place':`You finished ${ord(place)}`;
+  $('#eMsg').textContent=place===1?'You beat every rival to the line.':place<4?'A podium finish. A couple more right answers and that top step is yours.':'Back of the pack this time. Every right answer is a nitro boost, so review the misses and race again.';
+  $('#eRes').innerHTML=`<div><small>Race time</small><b>${tm(r.t)}</b></div><div><small>Correct</small><b>${r.correct} / ${S.N}</b></div><div><small>Best streak</small><b>${r.best}</b></div>`;
+  $('#eFin').innerHTML=rows.map((x,i)=>`<li class="${x.me?'me':''}"><b>${ord(i+1)}</b><span class="dot" style="background:${x.c}"></span><span>${x.n}</span><span>${tm(x.t)}</span></li>`).join('');
+  $('#eRev').innerHTML=r.log.map(l=>`<li class="${l.ok?'':'no'}"><span class="mk">${l.ok?'✓':'✗'}</span><div><p>${l.q}</p><p class="a">${l.ok?'You answered '+l.your:'You chose '+l.your+'. Correct: '+l.ans}</p></div></li>`).join('');
+  $('#endOv').hidden=false;$('#endOv').scrollTop=0;hud();txt('#hPos',`${ord(place)} / 4`);
+  $('#standings').innerHTML=rows.map((x,i)=>`<li class="${x.me?'me':''}"><span class="p">${i+1}</span><span class="dot" style="background:${x.c}"></span><span>${x.n}</span><span class="gap">${tm(x.t)}</span></li>`).join('')}
+
+/* ---------- HUD ---------- */
+const txt=(sel,v)=>{const e=$(sel);if(e&&e.textContent!==v)e.textContent=v};
+function hud(){const r=race;const pos=1+r.rivals.filter(v=>v.d>r.d).length;
+  txt('#hPos',`${ord(pos)} / 4`);txt('#hGate',`${r.gate} / ${S.N}`);txt('#hOk',`${r.correct}`);txt('#hSpd',`${Math.round(r.v/CRUISE*62)} mph`);
+  txt('#sStreak',String(r.streak));txt('#sBonus',`+${Math.min(r.streak,5)*5}%`);
+  const all=r.rivals.map(v=>({n:v.n,c:v.c,d:v.d})).concat({n:'You',c:S.color,d:r.d,me:1}).sort((a,b)=>b.d-a.d);
+  const h=all.map((x,i)=>`<li class="${x.me?'me':''}"><span class="p">${i+1}</span><span class="dot" style="background:${x.c}"></span><span>${x.n}</span><span class="gap">${i?'−'+Math.round((all[0].d-x.d)/10)+' m':'leader'}</span></li>`).join('');
+  const st=$('#standings');if(st.innerHTML!==h)st.innerHTML=h}
+
+/* ---------- drawing ---------- */
+const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+function rr(x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);ctx.fill()}
+function car(x,y,col,o={}){const w=o.truck?34:30,l=o.truck?80:54;ctx.save();ctx.translate(x,y);if(o.spin)ctx.rotate(o.spin);
+  ctx.fillStyle='rgba(0,0,0,.3)';rr(-w/2+4,-l/2+5,w,l,8);
+  ctx.fillStyle='#111';[[-w/2-3,-l/2+8],[w/2-3,-l/2+8],[-w/2-3,l/2-19],[w/2-3,l/2-19]].forEach(([a,b])=>rr(a,b,6,12,2));
+  if(o.truck){ctx.fillStyle=col;rr(-w/2,-l/2,w,24,7);ctx.fillStyle='#1b2433';rr(-w/2+5,-l/2+5,w-10,8,2);ctx.fillStyle='#f1eee4';rr(-w/2,-l/2+27,w,l-27,4);ctx.fillStyle='rgba(0,0,0,.12)';for(let i=0;i<4;i++)ctx.fillRect(-w/2+3,-l/2+36+i*11,w-6,2)}
+  else{ctx.fillStyle=col;rr(-w/2,-l/2,w,l,10);ctx.fillStyle='rgba(0,0,0,.16)';rr(w/2-7,-l/2+9,5,l-18,2);
+    if(o.stripe){ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(-4,-l/2,3,l);ctx.fillRect(1,-l/2,3,l)}
+    ctx.fillStyle='#1b2433';rr(-w/2+5,-l/2+13,w-10,10,3);rr(-w/2+6,l/2-15,w-12,7,2);ctx.fillStyle='rgba(255,255,255,.25)';rr(-w/2+6,-l/2+25,w-12,l-42,4);
+    ctx.fillStyle='#fff6c2';ctx.fillRect(-w/2+3,-l/2+1,6,3);ctx.fillRect(w/2-9,-l/2+1,6,3);ctx.fillStyle='#ff4d4d';ctx.fillRect(-w/2+3,l/2-3,6,3);ctx.fillRect(w/2-9,l/2-3,6,3)}
+  ctx.restore()}
+function tag(x,y,t,col){ctx.font='700 12px Barlow,sans-serif';const w=ctx.measureText(t).width+12;ctx.fillStyle='rgba(16,18,23,.82)';rr(x-w/2,y,w,18,9);ctx.fillStyle=col;ctx.fillRect(x-w/2+5,y+7,4,4);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(t,x+3,y+13)}
+function draw(){
+  const r=race;if(!r||!W)return;const {cx,rh,py}=geo(),Y=d=>py-(d-r.d);
+  ctx.save();if(r.shake)ctx.translate((R()-.5)*8,(R()-.5)*8);
+  ctx.fillStyle='#3d9b4a';ctx.fillRect(-10,-10,W+20,H+20);
+  ctx.fillStyle='#46a854';for(let y=(py+r.d)%160-160;y<H;y+=160)ctx.fillRect(-10,y,W+20,80);
+  const k0=Math.floor((r.d-(H-py)-80)/70),k1=Math.ceil((r.d+py+80)/70);
+  for(let k=k0;k<=k1;k++)for(const side of [-1,1]){const h=hash(k*2+(side>0?1:0));if(h<.35)continue;const room=W/2-rh-22-(side>0?24:0);if(room<22)continue;
+    const x=cx+side*(rh+18+hash(k*3+side)*(room-18)),y=Y(k*70),s=10+hash(k*5+side)*12;
+    ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(x+5,y+6,s,s*.8,0,0,7);ctx.fill();
+    ctx.fillStyle=h>.8?'#2a6f36':'#2f8540';ctx.beginPath();ctx.arc(x,y,s,0,7);ctx.fill();ctx.fillStyle='#5cbf6a';ctx.beginPath();ctx.arc(x-s*.3,y-s*.3,s*.45,0,7);ctx.fill()}
+  ctx.fillStyle='#3a3e48';ctx.fillRect(cx-rh,-10,rh*2,H+20);
+  for(let y=(py+r.d)%48-48;y<H;y+=48){ctx.fillStyle='#e5383b';ctx.fillRect(cx-rh-9,y,9,24);ctx.fillRect(cx+rh,y,9,24);ctx.fillStyle='#f4f0e6';ctx.fillRect(cx-rh-9,y+24,9,24);ctx.fillRect(cx+rh,y+24,9,24)}
+  ctx.fillStyle='rgba(255,255,255,.7)';for(let y=(py+r.d)%60-60;y<H;y+=60){ctx.fillRect(cx-rh/3-2,y,4,30);ctx.fillRect(cx+rh/3-2,y,4,30)}
+  const checker=(d,lbl)=>{const y=Y(d);if(y<-40||y>H+40)return;const n=Math.ceil(rh*2/12);for(let i=0;i<n;i++)for(let j=0;j<2;j++){ctx.fillStyle=(i+j)%2?'#111':'#fff';ctx.fillRect(cx-rh+i*12,y-12+j*12,12,12)}
+    if(lbl){ctx.fillStyle='#111';rr(cx-50,y-46,100,26,6);ctx.fillStyle='#ffcf33';ctx.font='20px "Racing Sans One",sans-serif';ctx.textAlign='center';ctx.fillText(lbl,cx,y-26)}};
+  checker(0);checker(r.finish,'FINISH');
+  for(let i=r.gate;i<S.N;i++){const y=Y((i+1)*SEG);if(y<-60||y>H+60)continue;
+    ctx.fillStyle='rgba(255,207,51,.35)';ctx.fillRect(cx-rh,y-4,rh*2,8);
+    ctx.fillStyle='#111';ctx.fillRect(cx-rh-22,y-40,12,44);ctx.fillRect(cx+rh+10,y-40,12,44);
+    ctx.fillStyle='#ffcf33';rr(cx-rh-26,y-56,rh*2+52,30,6);ctx.fillStyle='#111';ctx.font='20px "Racing Sans One",sans-serif';ctx.textAlign='center';ctx.fillText(`?  GATE ${i+1}  ?`,cx,y-34)}
+  for(const c of r.traffic){const y=Y(c.d);if(y>-60&&y<H+60)car(cx+c.lane*2/3*rh,y,c.c,{truck:c.truck})}
+  for(const v of r.rivals){const y=Y(v.d);if(y>-60&&y<H+60){const x=cx+v.lane*2/3*rh;car(x,y,v.c,{stripe:1});tag(x,y+32,v.n,v.c)}}
+  const px=cx+r.x*rh;
+  if(r.boost&&S.mode!=='start'||S.mode==='start'){const f=reduce?.6:R();ctx.fillStyle='#ff9f1c';ctx.beginPath();ctx.moveTo(px-11,py+27);ctx.lineTo(px-6,py+44+f*18);ctx.lineTo(px-1,py+27);ctx.moveTo(px+1,py+27);ctx.lineTo(px+6,py+44+f*18);ctx.lineTo(px+11,py+27);ctx.fill();
+    ctx.fillStyle='#ffe66d';ctx.beginPath();ctx.moveTo(px-9,py+27);ctx.lineTo(px-6,py+36+f*8);ctx.lineTo(px-3,py+27);ctx.moveTo(px+3,py+27);ctx.lineTo(px+6,py+36+f*8);ctx.lineTo(px+9,py+27);ctx.fill()}
+  car(px,py,S.color,{stripe:1,spin:r.crash?Math.sin(r.t*28)*.35:0});
+  for(const f of r.fx){const y=Y(f.d)-f.t*30,a=1-f.t/1.2;ctx.fillStyle=`rgba(230,230,230,${a*.8})`;for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(cx+f.x*rh+(i-1.5)*12,y-i*6,8+f.t*14,0,7);ctx.fill()}}
+  if(r.slow){ctx.fillStyle='rgba(60,60,60,.6)';ctx.beginPath();ctx.arc(px+(R()-.5)*6,py+34,7+R()*5,0,7);ctx.fill()}
+  // progress strip
+  const mx=W-14,t0=54,b0=H-96,yy=d=>b0-(Math.min(d,r.finish)/r.finish)*(b0-t0);
+  ctx.fillStyle='rgba(16,18,23,.55)';rr(mx-9,t0-16,18,b0-t0+32,9);ctx.fillStyle='#fff';ctx.fillRect(mx-1.5,t0,3,b0-t0);
+  for(let i=1;i<=S.N;i++){ctx.fillStyle=i<=r.gate?'#2fbf71':'#ffcf33';ctx.fillRect(mx-6,yy(i*SEG)-1,12,3)}
+  for(let i=0;i<4;i++){ctx.fillStyle=i%2?'#111':'#fff';ctx.fillRect(mx-6+(i%2)*6,t0-12+Math.floor(i/2)*6,6,6)}
+  for(const v of r.rivals){ctx.fillStyle=v.c;ctx.beginPath();ctx.arc(mx,yy(v.d),5,0,7);ctx.fill()}
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(mx,yy(r.d),8,0,7);ctx.fill();ctx.fillStyle=S.color;ctx.beginPath();ctx.arc(mx,yy(r.d),5.5,0,7);ctx.fill();
+  ctx.restore();
+}
+let last=0;
+function loop(ts){const dt=last?Math.min(.05,(ts-last)/1000):0;last=ts;
+  if(S.mode==='count'||S.mode==='race'){update(dt);if(S.mode!=='q')hud()}
+  draw();requestAnimationFrame(loop)}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
